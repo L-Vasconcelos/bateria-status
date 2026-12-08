@@ -1,4 +1,4 @@
-# Release do indicador: instalador -> (release no GitHub).
+﻿# Release do indicador: instalador -> (release no GitHub).
 # Uso:  powershell -File scripts/release.ps1 -Version 0.1.0
 #       powershell -File scripts/release.ps1 -Version 0.1.0 -Publish   (cria a release no GitHub com o instalador)
 [CmdletBinding()]
