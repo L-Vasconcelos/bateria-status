@@ -1,0 +1,90 @@
+INDICADOR DE BATERIA - TECLADO E MOUSE BLUETOOTH
+================================================
+
+Mostra na barra de tarefas a bateria dos dispositivos Bluetooth conectados
+que informam o nivel ao Windows.
+Cores: azul = mouse, lilás = teclado, vermelho = 20% ou menos.
+
+Foi montado e usado no Windows 11, com a barra no topo e escala de tela de 100%.
+
+
+ANTES DE FORMATAR
+-----------------
+Copie a pasta "status_bateria" inteira para um pendrive ou para a nuvem.
+Formatar o disco C: apaga a pasta.
+
+
+DEPOIS DE FORMATAR
+------------------
+1. Copie a pasta para um local definitivo, por exemplo
+   C:\projeto_local\status_bateria
+
+2. Conecte o teclado e o mouse pelo Bluetooth.
+
+3. Abra o PowerShell (não precisa ser como administrador) e entre na pasta:
+
+      cd C:\projeto_local\status_bateria
+
+   Se usou outro local, troque o caminho no comando.
+
+4. Se os arquivos vieram da internet ou da nuvem, eles podem estar bloqueados.
+   Clique com o botão direito em "instalar.ps1" e em "bateria-bandeja.ps1",
+   abra Propriedades e marque "Desbloquear", se a opção aparecer.
+
+5. Execute o instalador:
+
+      .\instalar.ps1
+
+
+SE O WINDOWS BLOQUEAR OS SCRIPTS
+--------------------------------
+Se aparecer que a execução de scripts está desabilitada, ou se o instalador
+avisar sobre a política de execução, você pode liberar scripts locais para o
+seu usuário com este comando:
+
+      Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+
+Isso muda uma configuração de segurança: scripts criados no computador passam
+a poder rodar; scripts marcados como vindos da internet precisam de assinatura
+ou de desbloqueio. Para desfazer a configuração do seu usuário:
+
+      Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Undefined
+
+Em computador da empresa, a TI pode controlar essa regra. Se o comando não
+tiver efeito, fale com a TI.
+
+Depois, execute o instalador de novo.
+
+
+SE AS BATERIAS NÃO APARECEREM
+-----------------------------
+- Aguarde alguns segundos: a leitura não é imediata.
+- Bateria cinza e vazia significa que nenhum dispositivo conectado informou
+  o nível. Confira a conexão Bluetooth.
+- Para ver as porcentagens no PowerShell, execute:  .\bateria.ps1
+
+
+COMO USAR
+---------
+- Cursor sobre a bateria: nome e porcentagem.
+- Clique esquerdo: painel com os dispositivos.
+- Clique direito: "Atualizar agora" e "Sair".
+- A leitura é refeita a cada 2 minutos.
+
+
+COMO REMOVER
+------------
+1. Clique com o botão direito em uma das baterias e escolha "Sair".
+2. Pressione Windows + R, digite  shell:startup  e apague o atalho
+   "BateriaBandeja".
+3. Se o menu "Sair" não abrir, reinicie o computador depois de apagar o atalho.
+4. Apague a pasta, se não quiser mais os arquivos.
+
+
+ARQUIVOS
+--------
+instalar.ps1             cria o atalho de inicialização e abre o indicador
+bateria-bandeja.ps1      o indicador
+bateria.ps1              mostra as porcentagens no PowerShell
+mockup-tamanho-real.png  imagem do desenho aprovado
+LEIA-ME.txt              este arquivo
