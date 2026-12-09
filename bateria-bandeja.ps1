@@ -171,8 +171,9 @@ function Get-Baterias {
         }
 }
 
-# Na barra: teclado a esquerda e mouse a direita
-function Get-ItensBarra { @($script:lista | Sort-Object { [bool](Test-Mouse $_.Nome) }, Nome) }
+# Na barra: teclado a esquerda e mouse a direita.
+# A virgula impede que uma lista de um item vire o objeto sozinho, sem .Count no PowerShell 5.1
+function Get-ItensBarra { , @($script:lista | Sort-Object { [bool](Test-Mouse $_.Nome) }, Nome) }
 
 # Nivel -1 = nenhum dispositivo (contorno cinza, vazio)
 function Add-Bateria([System.Drawing.Bitmap]$bmp, [int]$esquerda, [int]$topo, [int]$nivel, [string]$nome) {
