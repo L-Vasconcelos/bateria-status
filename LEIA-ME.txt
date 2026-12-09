@@ -10,20 +10,20 @@ Foi montado e usado no Windows 11, com a barra no topo e escala de tela de 100%.
 
 ANTES DE FORMATAR
 -----------------
-Copie a pasta "status_bateria" inteira para um pendrive ou para a nuvem.
+Copie a pasta "bateria-status" inteira para um pendrive ou para a nuvem.
 Formatar o disco C: apaga a pasta.
 
 
 DEPOIS DE FORMATAR
 ------------------
 1. Copie a pasta para um local definitivo, por exemplo
-   C:\projeto_local\status_bateria
+   C:\projeto_local\plano_estudo\bateria-status
 
 2. Conecte o teclado e o mouse pelo Bluetooth.
 
 3. Abra o PowerShell (não precisa ser como administrador) e entre na pasta:
 
-      cd C:\projeto_local\status_bateria
+      cd C:\projeto_local\plano_estudo\bateria-status
 
    Se usou outro local, troque o caminho no comando.
 
