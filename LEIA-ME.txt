@@ -67,7 +67,8 @@ SE AS BATERIAS NÃO APARECEREM
 COMO USAR
 ---------
 - Cursor sobre a bateria: nome e porcentagem.
-- Clique esquerdo: painel com os dispositivos.
+- Clique esquerdo: painel com os dispositivos. Os pareados que estão
+  desligados aparecem em cinza como "Desconectado".
 - Clique direito: "Atualizar agora" e "Sair".
 - A leitura é refeita a cada 2 minutos.
 

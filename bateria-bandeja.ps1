@@ -1,7 +1,7 @@
 # Baterias na barra de tarefas para os dispositivos Bluetooth conectados (somente leitura).
 # Janela transparente de 32 px por dispositivo, posicionada a esquerda da seta da bandeja.
-# Use -Teste para ler uma vez, salvar imagens e sair.
-param([switch]$Teste, [string]$PastaTeste)
+# Use -Teste para ler uma vez, salvar imagens e sair. -Abrir mostra o painel (atalho do menu Iniciar).
+param([switch]$Teste, [string]$PastaTeste, [switch]$Abrir)
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
@@ -15,6 +15,7 @@ public static class Nativo {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int processo);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string classe, string titulo);
@@ -23,6 +24,22 @@ public static class Nativo {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr depois, int x, int y, int cx, int cy, uint opcoes);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int atributo, ref int valor, int tamanho);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr processo);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint de, uint para, bool ligar);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+
+    // Sem um clique do usuario o Windows nao deixa tomar a frente: liga a entrada desta linha
+    // a da janela da frente por um instante, e ai a troca e aceita
+    public static bool Trazer(IntPtr h) {
+        if (SetForegroundWindow(h) && GetForegroundWindow() == h) return true;
+        uint outra = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
+        uint minha = GetCurrentThreadId();
+        if (outra == 0 || outra == minha) return SetForegroundWindow(h);
+        AttachThreadInput(minha, outra, true);
+        bool ok = SetForegroundWindow(h);
+        AttachThreadInput(minha, outra, false);
+        return ok;
+    }
 }
 
 // Janela com transparencia por pixel, que nao rouba o foco e nao aparece no Alt+Tab
@@ -118,7 +135,15 @@ public static class VigiaBarra {
 if (-not $Teste) {
     $novo = $false
     $mutex = New-Object System.Threading.Mutex($true, 'Local\BateriaBandeja', [ref]$novo)
-    if (-not $novo) { exit }
+    $script:pedidoAbrir = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', 'Local\BateriaBandeja-Abrir')
+    if (-not $novo) {
+        # Ja esta aberto: pelo menu Iniciar, pede para a copia aberta mostrar o painel
+        if ($Abrir) {
+            [void][Nativo]::AllowSetForegroundWindow(-1)
+            [void]$script:pedidoAbrir.Set()
+        }
+        exit
+    }
 }
 
 $limiteBaixo = 20
@@ -165,15 +190,16 @@ function Get-Baterias {
             $p = Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName $chaveNivel, $chaveLigado -ErrorAction SilentlyContinue
             $nivel = ($p | Where-Object KeyName -like '{104EA319*').Data
             $ligado = ($p | Where-Object KeyName -match '83DA6326|IsConnected').Data
-            if ($ligado -and $null -ne $nivel) {
-                [pscustomobject]@{ Id = $_.InstanceId; Nome = $_.FriendlyName; Nivel = [int]$nivel }
+            # Desconectado tambem entra (o painel mostra), desde que ja tenha informado bateria
+            if ($null -ne $nivel) {
+                [pscustomobject]@{ Id = $_.InstanceId; Nome = "$($_.FriendlyName)".Trim(); Nivel = [int]$nivel; Conectado = [bool]$ligado }
             }
         }
 }
 
-# Na barra: teclado a esquerda e mouse a direita.
+# Na barra: so os conectados, teclado a esquerda e mouse a direita.
 # A virgula impede que uma lista de um item vire o objeto sozinho, sem .Count no PowerShell 5.1
-function Get-ItensBarra { , @($script:lista | Sort-Object { [bool](Test-Mouse $_.Nome) }, Nome) }
+function Get-ItensBarra { , @($script:lista | Where-Object Conectado | Sort-Object { [bool](Test-Mouse $_.Nome) }, Nome) }
 
 # Nivel -1 = nenhum dispositivo (contorno cinza, vazio)
 function Add-Bateria([System.Drawing.Bitmap]$bmp, [int]$esquerda, [int]$topo, [int]$nivel, [string]$nome) {
@@ -281,7 +307,7 @@ function Get-AlturaPainel {
     if ($script:lista.Count -eq 0) { return $altura + 48 }
     foreach ($d in $script:lista) {
         $altura += 54
-        if ($d.Nivel -le $limiteBaixo) { $altura += 20 }
+        if ($d.Conectado -and $d.Nivel -le $limiteBaixo) { $altura += 20 }
     }
     return $altura + 6
 }
@@ -308,19 +334,30 @@ function Write-Painel([System.Drawing.Graphics]$g, [int]$w, [int]$h) {
 
     $y = 52
     if ($script:lista.Count -eq 0) {
-        $g.DrawString('Nenhum dispositivo conectado com bateria', $fMenor, $cinza, 14, $y + 6)
+        $aviso = 'Nenhum dispositivo com bateria'
+        if (-not $script:atualizadoEm) { $aviso = 'Lendo os dispositivos...' }
+        $g.DrawString($aviso, $fMenor, $cinza, 14, $y + 6)
     }
     foreach ($d in $script:lista) {
         $cor = New-Object System.Drawing.SolidBrush((Get-CorNivel $d.Nome $d.Nivel))
         $glifo = [string][char]0xE765
         if (Test-Mouse $d.Nome) { $glifo = [string][char]0xE962 }
+        $larguraTrilho = $w - 62
+        $g.FillRectangle($trilho, 49, $y + 28, $larguraTrilho, 4)
+        if (-not $d.Conectado) {
+            # Pareado, mas desligado ou fora de alcance: o ultimo nivel guardado pode estar velho
+            $g.DrawString($glifo, $fGlifo, $cinza, 12, $y)
+            $g.DrawString($d.Nome, $fTexto, $cinza, 46, $y)
+            $g.DrawString('Desconectado', $fMenor, $cinza, (New-Object System.Drawing.RectangleF(46, ($y + 1), ($w - 60), 20)), $direita)
+            $y += 54
+            $cor.Dispose()
+            continue
+        }
         $g.DrawString($glifo, $fGlifo, $branco, 12, $y)
         $g.DrawString($d.Nome, $fTexto, $branco, 46, $y)
         $corTexto = $branco
         if ($d.Nivel -le $limiteBaixo) { $corTexto = $cor }
         $g.DrawString("$($d.Nivel)%", $fTitulo, $corTexto, (New-Object System.Drawing.RectangleF(46, $y, ($w - 60), 20)), $direita)
-        $larguraTrilho = $w - 62
-        $g.FillRectangle($trilho, 49, $y + 28, $larguraTrilho, 4)
         $g.FillRectangle($cor, 49, $y + 28, [int]($larguraTrilho * [math]::Min(100, $d.Nivel) / 100), 4)
         $y += 54
         if ($d.Nivel -le $limiteBaixo) {
@@ -338,10 +375,13 @@ function Write-Painel([System.Drawing.Graphics]$g, [int]$w, [int]$h) {
     foreach ($o in $fTitulo, $fTexto, $fMenor, $fGlifo, $branco, $cinza, $trilho, $rodape, $linha, $direita) { $o.Dispose() }
 }
 
-function Set-PosicaoPainel {
+function Set-PosicaoPainel([bool]$pertoDaBarra) {
     $form = $script:painel
     $form.Height = Get-AlturaPainel
     $cursor = [System.Windows.Forms.Cursor]::Position
+    # Aberto pelo menu Iniciar o cursor pode estar em qualquer lugar: ancora nas baterias
+    $p = Get-PosicaoBarra $script:largura
+    if ($pertoDaBarra -and $p) { $cursor = New-Object System.Drawing.Point(($p.X + [int]($script:largura / 2)), ($p.Y + 16)) }
     $tela = [System.Windows.Forms.Screen]::FromPoint($cursor)
     $area = $tela.WorkingArea
     $x = [math]::Max($area.Left + 8, [math]::Min($cursor.X - [int]($form.Width / 2), $area.Right - $form.Width - 8))
@@ -351,10 +391,14 @@ function Set-PosicaoPainel {
     $form.Location = New-Object System.Drawing.Point($x, $y)
 }
 
-function Show-Painel {
-    # Clicar na bateria com o painel aberto apenas fecha o painel
-    if (((Get-Date) - $script:painelFechadoEm).TotalMilliseconds -lt 400) { return }
-    if ($script:painel) { $script:painel.Close(); return }
+function Show-Painel([switch]$PertoDaBarra) {
+    if ($PertoDaBarra) {
+        if ($script:painel) { [void][Nativo]::Trazer($script:painel.Handle); return }
+    } else {
+        # Clicar na bateria com o painel aberto apenas fecha o painel
+        if (((Get-Date) - $script:painelFechadoEm).TotalMilliseconds -lt 400) { return }
+        if ($script:painel) { $script:painel.Close(); return }
+    }
 
     $form = New-Object System.Windows.Forms.Form
     $form.FormBorderStyle = 'None'
@@ -372,11 +416,12 @@ function Show-Painel {
         if ($e.Y -ge ($origem.ClientSize.Height - 40) -and $e.X -ge ($origem.ClientSize.Width - 48)) { Start-Leitura }
     })
     $script:painel = $form
-    Set-PosicaoPainel
+    Set-PosicaoPainel $PertoDaBarra
     $arredondado = 2
     [void][Nativo]::DwmSetWindowAttribute($form.Handle, 33, [ref]$arredondado, 4)
     $form.Show()
-    [void][Nativo]::SetForegroundWindow($form.Handle)
+    if ($PertoDaBarra) { [void][Nativo]::Trazer($form.Handle) }
+    else { [void][Nativo]::SetForegroundWindow($form.Handle) }
 }
 
 # O aviso do Windows precisa de um icone na bandeja: ele aparece so durante o aviso
@@ -411,11 +456,19 @@ function Complete-Leitura {
 }
 
 function Update-Dados($leitura) {
-    $script:lista = @($leitura | Sort-Object { -not (Test-Mouse $_.Nome) }, Nome)
+    # O mesmo aparelho pode ter mais de um registro (pareado de novo, por exemplo):
+    # os conectados valem por todos; se nenhum estiver conectado, mostra um so
+    $unicos = foreach ($grupo in @($leitura | Group-Object Nome)) {
+        $ligados = @($grupo.Group | Where-Object Conectado)
+        if ($ligados.Count -gt 0) { $ligados } else { $grupo.Group[0] }
+    }
+    # Conectados primeiro; depois mouse antes do teclado
+    $script:lista = @($unicos | Sort-Object { -not $_.Conectado }, { -not (Test-Mouse $_.Nome) }, Nome)
     $script:atualizadoEm = Get-Date
 
     $novos = @()
     foreach ($d in $script:lista) {
+        if (-not $d.Conectado) { continue }
         if ($d.Nivel -le $limiteBaixo -and -not $script:avisados[$d.Id]) {
             $novos += $d
             $script:avisados[$d.Id] = $true
@@ -490,8 +543,20 @@ if ($Teste) {
     $p = Get-PosicaoBarra $imagem.Width
     "Desenho aceito pelo Windows: $($script:desenhoOk)"
     "Posicao calculada: x=$($p.X) y=$($p.Y) largura=$($imagem.Width)"
-    for ($i = 0; $i -lt (Get-ItensBarra).Count; $i++) { Get-TextoDica $i }
+    'Barra:'
+    for ($i = 0; $i -lt (Get-ItensBarra).Count; $i++) { '  ' + (Get-TextoDica $i) }
+    'Painel:'
+    foreach ($d in $script:lista) {
+        if ($d.Conectado) { "  $($d.Nome): $($d.Nivel)%" } else { "  $($d.Nome): desconectado" }
+    }
     if ($PastaTeste) {
+        # Painel no tamanho real
+        $alturaPainel = Get-AlturaPainel
+        $quadro = New-Object System.Drawing.Bitmap(300, $alturaPainel)
+        $g = [System.Drawing.Graphics]::FromImage($quadro)
+        Write-Painel $g 300 $alturaPainel
+        $quadro.Save((Join-Path $PastaTeste 'teste-painel.png'))
+        $g.Dispose(); $quadro.Dispose()
         # Baterias sobre a cor da barra, ampliadas 8x
         $folha = New-Object System.Drawing.Bitmap(($imagem.Width * 8), 256)
         $g = [System.Drawing.Graphics]::FromImage($folha)
@@ -508,7 +573,10 @@ if ($Teste) {
 
 $posicao = New-Object System.Windows.Forms.Timer
 $posicao.Interval = 200
-$posicao.Add_Tick({ Update-Posicao })
+$posicao.Add_Tick({
+    if ($script:pedidoAbrir.WaitOne(0)) { Show-Painel -PertoDaBarra }
+    Update-Posicao
+})
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 120000   # atualiza a cada 2 minutos
@@ -520,6 +588,7 @@ Update-Janela
 $posicao.Start()
 $timer.Start()
 Start-Leitura
+if ($Abrir) { Show-Painel -PertoDaBarra }
 
 [System.Windows.Forms.Application]::Run()
 

@@ -11,10 +11,11 @@ do Windows, uma vez por dispositivo.
 | Ação | Resultado |
 |---|---|
 | Passar o mouse | Nome do dispositivo e porcentagem |
-| Clique | Painel com todos os dispositivos |
+| Clique | Painel com todos os dispositivos, inclusive os desconectados |
 | Botão direito | Atualizar agora · Sair |
 
-A leitura é refeita a cada 2 minutos. Só aparecem dispositivos conectados que informam o nível de
+A leitura é refeita a cada 2 minutos. Na barra só aparecem dispositivos conectados; no painel, os
+pareados que estão desligados aparecem em cinza como "Desconectado". Só entram dispositivos que informam o nível de
 bateria ao Windows (a maioria dos teclados e mouses Bluetooth informa; receptores USB proprietários,
 como o Logi Bolt, geralmente não).
 
@@ -26,6 +27,8 @@ como o Logi Bolt, geralmente não).
 2. O Windows pode mostrar "O Windows protegeu o computador" (SmartScreen), porque o instalador não
    tem assinatura digital. Clique em **Mais informações → Executar assim mesmo**.
 3. Deixe marcado "Iniciar junto com o Windows" e conclua. As baterias aparecem ao lado da bandeja.
+
+Para abrir o painel a qualquer momento, procure **Bateria na Bandeja** no menu Iniciar.
 
 Para desinstalar: Configurações → Aplicativos → Bateria na Bandeja.
 

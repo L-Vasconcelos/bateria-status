@@ -7,6 +7,8 @@
 ; O indicador roda num PowerShell sem janela (conhost --headless). -ExecutionPolicy Bypass vale só
 ; para este processo: não muda a política do usuário. Aspas dobradas porque o valor vai entre aspas.
 #define MyLaunchArgs '--headless ""{sys}\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\bateria-bandeja.ps1""'
+; Menu Iniciar e fim da instalação: abre o painel (se já estiver rodando, pede à cópia aberta).
+#define MyOpenArgs MyLaunchArgs + ' -Abrir'
 
 [Setup]
 AppId={{4F2B8C1D-7E3A-4B9F-A6D5-2C8E1F0B3A7D}
@@ -50,12 +52,12 @@ Source: "..\bateria.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "icone.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Bateria na Bandeja"; Filename: "{sys}\conhost.exe"; Parameters: "{#MyLaunchArgs}"; WorkingDir: "{app}"; IconFilename: "{app}\icone.ico"; Comment: "Bateria do teclado e do mouse na barra de tarefas"
+Name: "{group}\Bateria na Bandeja"; Filename: "{sys}\conhost.exe"; Parameters: "{#MyOpenArgs}"; WorkingDir: "{app}"; IconFilename: "{app}\icone.ico"; Comment: "Bateria do teclado e do mouse na barra de tarefas"
 ; Mesmo nome do atalho criado pelo instalar.ps1: instalar por cima substitui em vez de duplicar.
 Name: "{userstartup}\BateriaBandeja"; Filename: "{sys}\conhost.exe"; Parameters: "{#MyLaunchArgs}"; WorkingDir: "{app}"; IconFilename: "{app}\icone.ico"; Comment: "Bateria do teclado e do mouse na barra de tarefas"; Tasks: startup
 
 [Run]
-Filename: "{sys}\conhost.exe"; Parameters: "{#MyLaunchArgs}"; WorkingDir: "{app}"; Description: "Abrir o indicador agora"; Flags: nowait postinstall skipifsilent runhidden
+Filename: "{sys}\conhost.exe"; Parameters: "{#MyOpenArgs}"; WorkingDir: "{app}"; Description: "Abrir o indicador agora"; Flags: nowait postinstall skipifsilent runhidden
 
 [UninstallDelete]
 Type: files; Name: "{userstartup}\BateriaBandeja.lnk"
