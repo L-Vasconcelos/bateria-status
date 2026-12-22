@@ -5,7 +5,7 @@ seta `^` da bandeja.
 
 ![Tamanho real na barra](mockup-tamanho-real.png)
 
-Cores: azul = mouse, lilás = teclado, vermelho = 20% ou menos. Ao chegar a 20% aparece também um aviso
+Cores: azul = mouse, lilás = teclado, verde = fone de ouvido, vermelho = 20% ou menos. Ao chegar a 20% aparece também um aviso
 do Windows, uma vez por dispositivo.
 
 | Ação | Resultado |

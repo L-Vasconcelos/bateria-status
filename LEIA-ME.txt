@@ -3,7 +3,7 @@ INDICADOR DE BATERIA - TECLADO E MOUSE BLUETOOTH
 
 Mostra na barra de tarefas a bateria dos dispositivos Bluetooth conectados
 que informam o nivel ao Windows.
-Cores: azul = mouse, lilás = teclado, vermelho = 20% ou menos.
+Cores: azul = mouse, lilás = teclado, verde = fone de ouvido, vermelho = 20% ou menos.
 
 Foi montado e usado no Windows 11, com a barra no topo e escala de tela de 100%.
 

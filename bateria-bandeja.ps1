@@ -172,37 +172,60 @@ $contornoModelo = @(
 
 function Get-Cor([string]$hex) { [System.Drawing.ColorTranslator]::FromHtml($hex) }
 
-function Test-Mouse([string]$nome) { $nome -match 'Mouse|MX ' }
+# Fone: o nivel veio do servico Hands-Free. Mouse: pelo nome. O resto e teclado
+function Get-Tipo($d) {
+    if ($d.Fone) { return 'Fone' }
+    if ($d.Nome -match 'Mouse|MX ') { return 'Mouse' }
+    return 'Teclado'
+}
 
-# Azul = mouse, lilas = outros (teclado), vermelho = bateria baixa
-function Get-CorNivel([string]$nome, [int]$nivel) {
-    if ($nivel -le $limiteBaixo) { return Get-Cor '#F1908C' }
-    if (Test-Mouse $nome) { return Get-Cor '#8CC4F5' }
-    return Get-Cor '#C6AEF5'
+# Azul = mouse, verde = fone, lilas = teclado, vermelho = bateria baixa
+function Get-CorNivel($d) {
+    if ($d.Nivel -le $limiteBaixo) { return Get-Cor '#F1908C' }
+    switch (Get-Tipo $d) {
+        'Mouse' { return Get-Cor '#8CC4F5' }
+        'Fone' { return Get-Cor '#9AD9B0' }
+        default { return Get-Cor '#C6AEF5' }
+    }
 }
 
 function Get-Baterias {
     $chaveNivel = '{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2'
     $chaveLigado = '{83DA6326-97A6-4088-9453-A1923F573B29} 15'
+    # Fone de ouvido (Bluetooth classico): o nivel fica no servico Hands-Free, da classe System,
+    # e nao no aparelho. Guarda por endereco para juntar com o aparelho logo abaixo
+    $nivelFone = @{}
+    Get-PnpDevice -PresentOnly -Class System -ErrorAction SilentlyContinue |
+        Where-Object { $_.InstanceId -match '^BTHENUM\\\{0000111E-' } |
+        ForEach-Object {
+            $n = (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName $chaveNivel -ErrorAction SilentlyContinue).Data
+            if ($null -ne $n -and $_.InstanceId -match '&([0-9A-F]{12})_C') { $nivelFone[$Matches[1]] = $n }
+        }
     Get-PnpDevice -PresentOnly -Class Bluetooth -ErrorAction Stop |
         Where-Object { $_.InstanceId -match '^BTH(LE|ENUM)\\DEV_' } |
         ForEach-Object {
             $p = Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName $chaveNivel, $chaveLigado -ErrorAction SilentlyContinue
             $nivel = ($p | Where-Object KeyName -like '{104EA319*').Data
             $ligado = ($p | Where-Object KeyName -match '83DA6326|IsConnected').Data
+            $fone = $false
+            if ($null -eq $nivel -and $_.InstanceId -match '^BTHENUM\\DEV_([0-9A-F]{12})') {
+                $nivel = $nivelFone[$Matches[1]]
+                $fone = $null -ne $nivel
+            }
             # Desconectado tambem entra (o painel mostra), desde que ja tenha informado bateria
             if ($null -ne $nivel) {
-                [pscustomobject]@{ Id = $_.InstanceId; Nome = "$($_.FriendlyName)".Trim(); Nivel = [int]$nivel; Conectado = [bool]$ligado }
+                [pscustomobject]@{ Id = $_.InstanceId; Nome = "$($_.FriendlyName)".Trim(); Nivel = [int]$nivel; Conectado = [bool]$ligado; Fone = $fone }
             }
         }
 }
 
-# Na barra: so os conectados, teclado a esquerda e mouse a direita.
+# Na barra: so os conectados, teclado a esquerda, fone no meio e mouse a direita.
 # A virgula impede que uma lista de um item vire o objeto sozinho, sem .Count no PowerShell 5.1
-function Get-ItensBarra { , @($script:lista | Where-Object Conectado | Sort-Object { [bool](Test-Mouse $_.Nome) }, Nome) }
+$ordemBarra = @{ Teclado = 0; Fone = 1; Mouse = 2 }
+function Get-ItensBarra { , @($script:lista | Where-Object Conectado | Sort-Object { $ordemBarra[(Get-Tipo $_)] }, Nome) }
 
 # Nivel -1 = nenhum dispositivo (contorno cinza, vazio)
-function Add-Bateria([System.Drawing.Bitmap]$bmp, [int]$esquerda, [int]$topo, [int]$nivel, [string]$nome) {
+function Add-Bateria([System.Drawing.Bitmap]$bmp, [int]$esquerda, [int]$topo, [int]$nivel, $d) {
     $corContorno = [System.Drawing.Color]::White
     if ($nivel -lt 0) { $corContorno = Get-Cor '#8A8A8A' }
     for ($y = 0; $y -lt 10; $y++) {
@@ -212,7 +235,7 @@ function Add-Bateria([System.Drawing.Bitmap]$bmp, [int]$esquerda, [int]$topo, [i
         }
     }
     if ($nivel -lt 0) { return }
-    $cor = Get-CorNivel $nome $nivel
+    $cor = Get-CorNivel $d
     $largura = [int][math]::Max(2, [math]::Min(15, [math]::Round(15.0 * $nivel / 100.0)))
     for ($y = 2; $y -le 7; $y++) {
         for ($x = 2; $x -lt (2 + $largura); $x++) {
@@ -231,8 +254,8 @@ function New-ImagemBarra {
     # Opacidade 1: invisivel, mas permite passar o cursor e clicar em toda a area
     $g.Clear([System.Drawing.Color]::FromArgb(1, 0, 0, 0))
     $g.Dispose()
-    if ($itens.Count -eq 0) { Add-Bateria $bmp 6 11 -1 '' }
-    for ($i = 0; $i -lt $itens.Count; $i++) { Add-Bateria $bmp ($i * $espaco + 6) 11 $itens[$i].Nivel $itens[$i].Nome }
+    if ($itens.Count -eq 0) { Add-Bateria $bmp 6 11 -1 $null }
+    for ($i = 0; $i -lt $itens.Count; $i++) { Add-Bateria $bmp ($i * $espaco + 6) 11 $itens[$i].Nivel $itens[$i] }
     return $bmp
 }
 
@@ -339,9 +362,12 @@ function Write-Painel([System.Drawing.Graphics]$g, [int]$w, [int]$h) {
         $g.DrawString($aviso, $fMenor, $cinza, 14, $y + 6)
     }
     foreach ($d in $script:lista) {
-        $cor = New-Object System.Drawing.SolidBrush((Get-CorNivel $d.Nome $d.Nivel))
+        $cor = New-Object System.Drawing.SolidBrush((Get-CorNivel $d))
         $glifo = [string][char]0xE765
-        if (Test-Mouse $d.Nome) { $glifo = [string][char]0xE962 }
+        switch (Get-Tipo $d) {
+            'Mouse' { $glifo = [string][char]0xE962 }
+            'Fone' { $glifo = [string][char]0xE7F6 }
+        }
         $larguraTrilho = $w - 62
         $g.FillRectangle($trilho, 49, $y + 28, $larguraTrilho, 4)
         if (-not $d.Conectado) {
@@ -462,8 +488,9 @@ function Update-Dados($leitura) {
         $ligados = @($grupo.Group | Where-Object Conectado)
         if ($ligados.Count -gt 0) { $ligados } else { $grupo.Group[0] }
     }
-    # Conectados primeiro; depois mouse antes do teclado
-    $script:lista = @($unicos | Sort-Object { -not $_.Conectado }, { -not (Test-Mouse $_.Nome) }, Nome)
+    # Conectados primeiro; depois mouse, teclado e fone
+    $ordemPainel = @{ Mouse = 0; Teclado = 1; Fone = 2 }
+    $script:lista = @($unicos | Sort-Object { -not $_.Conectado }, { $ordemPainel[(Get-Tipo $_)] }, Nome)
     $script:atualizadoEm = Get-Date
 
     $novos = @()
